@@ -14,6 +14,8 @@ namespace rover {
 constexpr uint8_t  kSync          = 0xA5;
 constexpr uint8_t  kMsgImu        = 0x01;
 constexpr size_t   kImuPayloadLen = 33;
+constexpr uint8_t  kMsgWheels        = 0x02;
+constexpr size_t   kWheelsPayloadLen = 21;
 constexpr size_t   kMaxPayloadLen = 43;   // largest length we accept (kMaxFrameLen 48 - 5)
 
 inline uint16_t crc16CcittFalse(const uint8_t* data, size_t len) {
@@ -43,6 +45,22 @@ inline ImuMsg decodeImu(const uint8_t* p) {
     std::memcpy(&m.yaw,          p + 5, 4);
     std::memcpy(m.gyro,          p + 9, 12);
     std::memcpy(m.accel,         p + 21, 12);
+    return m;
+}
+
+// Wheels (0x02): seq u8, ts u32, then cumulative signed counts in the
+// firmware's wheel order: LF, LR, RF, RR.
+struct WheelsMsg {
+    uint8_t  seq;
+    uint32_t timestamp_ms;   // STM32 clock, same clock as the IMU message
+    int32_t  count[4];       // LF, LR, RF, RR
+};
+
+inline WheelsMsg decodeWheels(const uint8_t* p) {
+    WheelsMsg m;
+    m.seq = p[0];
+    std::memcpy(&m.timestamp_ms, p + 1, 4);
+    std::memcpy(m.count,         p + 5, 16);
     return m;
 }
 

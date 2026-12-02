@@ -46,6 +46,7 @@ static int openSerial(const char* path, int baud) {
 int main(int argc, char** argv) {
     const char* port = argc > 1 ? argv[1] : "/dev/stm32";
     int baud         = argc > 2 ? atoi(argv[2]) : 115200;
+    const bool wheelsOnly = argc > 3 && strcmp(argv[3], "--wheels-only") == 0;
 
     int fd = openSerial(port, baud);
     if (fd < 0) return 1;
@@ -53,10 +54,11 @@ int main(int argc, char** argv) {
 
     setvbuf(stdout, nullptr, _IOLBF, 0);   // line-buffered even when piped to a file
     rover::FrameParser parser;
-    int lastSeq = -1;
-    uint32_t imuCount = 0, lostTotal = 0;
+    int lastSeq = -1, lastWSeq = -1;
+    uint32_t imuCount = 0, lostTotal = 0, wheelCount = 0, wLostTotal = 0;
+    bool showImu = !wheelsOnly;
     auto t0 = std::chrono::steady_clock::now();
-    uint32_t countAtT0 = 0;
+    uint32_t countAtT0 = 0, wCountAtT0 = 0;
 
     uint8_t chunk[256];
     for (;;) {
@@ -68,6 +70,20 @@ int main(int argc, char** argv) {
         }
         if (n > 0) parser.feed(chunk, static_cast<size_t>(n),
             [&](uint8_t type, const uint8_t* payload, size_t len) {
+                if (type == rover::kMsgWheels && len == rover::kWheelsPayloadLen) {
+                    rover::WheelsMsg w = rover::decodeWheels(payload);
+                    char wgap[32] = "";
+                    if (lastWSeq >= 0) {
+                        int d = (w.seq - lastWSeq) & 0xFF;
+                        if (d == 0)      snprintf(wgap, sizeof wgap, "  [duplicate]");
+                        else if (d != 1) { snprintf(wgap, sizeof wgap, "  [lost %d]", d - 1); wLostTotal += d - 1; }
+                    }
+                    lastWSeq = w.seq;
+                    wheelCount++;
+                    printf("W seq=%3u t=%8u ms LF=%7d LR=%7d RF=%7d RR=%7d%s\n",
+                           w.seq, w.timestamp_ms, w.count[0], w.count[1], w.count[2], w.count[3], wgap);
+                    return;
+                }
                 if (type != rover::kMsgImu || len != rover::kImuPayloadLen) return;
                 rover::ImuMsg m = rover::decodeImu(payload);
 
@@ -80,7 +96,7 @@ int main(int argc, char** argv) {
                 lastSeq = m.seq;
                 imuCount++;
 
-                printf("seq=%3u t=%8u ms yaw=%+.3f gyro=(%+.3f,%+.3f,%+.3f) accel=(%+.2f,%+.2f,%+.2f)%s\n",
+                if (showImu) printf("seq=%3u t=%8u ms yaw=%+.3f gyro=(%+.3f,%+.3f,%+.3f) accel=(%+.2f,%+.2f,%+.2f)%s\n",
                        m.seq, m.timestamp_ms, m.yaw, m.gyro[0], m.gyro[1], m.gyro[2],
                        m.accel[0], m.accel[1], m.accel[2], gap);
             });
@@ -90,9 +106,10 @@ int main(int argc, char** argv) {
         double dt = std::chrono::duration<double>(now - t0).count();
         if (dt >= 1.0) {
             const auto& s = parser.stats();
-            fprintf(stderr, "[stats] %.1f Hz  ok=%u crc_fail=%u bad_len=%u lost=%u\n",
-                    (imuCount - countAtT0) / dt, s.framesOk, s.crcFailures, s.badLengths, lostTotal);
-            t0 = now; countAtT0 = imuCount;
+            fprintf(stderr, "[stats] imu %.1f Hz  wheels %.1f Hz  ok=%u crc_fail=%u bad_len=%u lost imu=%u wheels=%u\n",
+                    (imuCount - countAtT0) / dt, (wheelCount - wCountAtT0) / dt,
+                    s.framesOk, s.crcFailures, s.badLengths, lostTotal, wLostTotal);
+            t0 = now; countAtT0 = imuCount; wCountAtT0 = wheelCount;
         }
     }
     close(fd);

@@ -58,6 +58,8 @@ int main(int argc, char** argv) {
     uint32_t imuCount = 0, lostTotal = 0, wheelCount = 0, wLostTotal = 0;
     bool showImu = !wheelsOnly;
     auto t0 = std::chrono::steady_clock::now();
+    auto lastRx = t0;                 // Pi clock: time of the previous valid frame
+    bool haveStm = false; uint32_t lastStmMs = 0;
     uint32_t countAtT0 = 0, wCountAtT0 = 0;
 
     uint8_t chunk[256];
@@ -70,6 +72,20 @@ int main(int argc, char** argv) {
         }
         if (n > 0) parser.feed(chunk, static_cast<size_t>(n),
             [&](uint8_t type, const uint8_t* payload, size_t len) {
+                // Gap check on the Pi's own clock vs the STM32 timestamp, so the
+                // two can be compared directly. Both IMU and wheel frames count.
+                if ((type == rover::kMsgWheels && len == rover::kWheelsPayloadLen) ||
+                    (type == rover::kMsgImu && len == rover::kImuPayloadLen)) {
+                    uint32_t stmMs; std::memcpy(&stmMs, payload + 1, 4);
+                    auto nowRx = std::chrono::steady_clock::now();
+                    double piGap = std::chrono::duration<double>(nowRx - lastRx).count();
+                    if (piGap > 0.5) {
+                        uint32_t stmGap = haveStm ? (stmMs - lastStmMs) : 0;
+                        fprintf(stderr, "[GAP] Pi clock: %.2f s with no frames | STM32 clock jumped %u ms%s\n",
+                                piGap, stmGap, haveStm ? "" : " (first frame)");
+                    }
+                    lastRx = nowRx; lastStmMs = stmMs; haveStm = true;
+                }
                 if (type == rover::kMsgWheels && len == rover::kWheelsPayloadLen) {
                     rover::WheelsMsg w = rover::decodeWheels(payload);
                     char wgap[32] = "";

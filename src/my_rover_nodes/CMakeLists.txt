@@ -20,6 +20,9 @@ find_package(nav2_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 
+find_package(tf2_ros REQUIRED)
+find_package(geometry_msgs REQUIRED)
+
 add_executable(minimal_publisher src/minimal_publisher.cpp)
 ament_target_dependencies(minimal_publisher rclcpp std_msgs)
 
@@ -49,6 +52,10 @@ target_include_directories(imu_bridge PRIVATE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
 ament_target_dependencies(imu_bridge rclcpp sensor_msgs)
 
+add_executable(wheel_odometry src/wheel_odometry_node.cpp)
+target_include_directories(wheel_odometry PRIVATE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
+ament_target_dependencies(wheel_odometry rclcpp sensor_msgs nav_msgs geometry_msgs tf2_ros)
+
 install(TARGETS
   minimal_publisher
   minimal_subscriber
@@ -59,6 +66,7 @@ install(TARGETS
   system_mode_manager
   safety_monitor
   imu_bridge
+  wheel_odometry
   DESTINATION lib/${PROJECT_NAME})
 
 install(DIRECTORY

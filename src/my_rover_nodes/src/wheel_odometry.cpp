@@ -12,7 +12,7 @@
 #include "sensor_msgs/msg/joint_state.hpp"
 #include "tf2_ros/transform_broadcaster.h"
 
-#include "my_rover_nodes/wheel_odometry.h"
+#include "wheel_odometry.h"
 
 class WheelOdometryNode : public rclcpp::Node {
 public:

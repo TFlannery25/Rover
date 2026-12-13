@@ -50,7 +50,7 @@ ament_target_dependencies(safety_monitor rclcpp rclcpp_action std_srvs std_msgs 
 add_executable(imu_bridge src/imu_bridge.cpp)
 target_include_directories(imu_bridge PRIVATE
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)
-ament_target_dependencies(imu_bridge rclcpp sensor_msgs)
+ament_target_dependencies(imu_bridge rclcpp sensor_msgs geometry_msgs)
 
 add_executable(wheel_odometry src/wheel_odometry.cpp)
 target_include_directories(wheel_odometry PRIVATE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>)

@@ -1,0 +1,14 @@
+# rover_geometry.yaml — the one place the rover's drivetrain numbers live.
+#
+# "/**" means every node that loads this file picks these up. wheel_odometry uses them to turn
+# wheel counts into distance; imu_bridge uses them to turn /cmd_vel into wheel speed targets.
+# Nodes ignore any value they don't declare, so sharing one file is safe.
+#
+# After calibrating, edit the numbers HERE and nowhere else, then restart the nodes.
+# Keep decimal points on the decimal values (0.1778, not 0): ROS rejects an int for a double.
+/**:
+  ros__parameters:
+    wheel_diameter_m: 0.06604   # 2.6 in measured. Calibrate: new = old * (true distance / odom x)
+    counts_per_rev: 20          # slots per wheel revolution (confirmed)
+    track_width_m: 0.1778       # 7 in measured. EFFECTIVE value: expect larger after the spin
+                                # test (skid-steer slip). new = old * (odom turn / true turn)

@@ -18,6 +18,15 @@ constexpr uint8_t  kMsgWheels        = 0x02;
 constexpr size_t   kWheelsPayloadLen = 21;
 constexpr size_t   kMaxPayloadLen = 43;   // largest length we accept (kMaxFrameLen 48 - 5)
 
+// Velocity command (0x10), Pi -> STM32. Payload (6 bytes, little-endian):
+//   seq u8, flags u8, left_target i16, right_target i16
+// Targets are per-side speeds in units of 0.1 counts/s (negative = reverse).
+// flags bit 0: 1 = enabled (PID drives to the targets), 0 = brake (targets ignored).
+constexpr uint8_t  kMsgVelocityCmd        = 0x10;
+constexpr size_t   kVelocityCmdPayloadLen = 6;
+constexpr size_t   kVelocityCmdFrameLen   = 3 + kVelocityCmdPayloadLen + 2;   // 11
+constexpr uint8_t  kCmdFlagEnabled        = 0x01;
+
 inline uint16_t crc16CcittFalse(const uint8_t* data, size_t len) {
     uint16_t crc = 0xFFFF;
     for (size_t i = 0; i < len; i++) {
@@ -62,6 +71,26 @@ inline WheelsMsg decodeWheels(const uint8_t* p) {
     std::memcpy(&m.timestamp_ms, p + 1, 4);
     std::memcpy(m.count,         p + 5, 16);
     return m;
+}
+
+// Builds a complete 0x10 frame into out[] (must hold kVelocityCmdFrameLen bytes).
+// Returns the number of bytes written.
+inline size_t encodeVelocityCmd(uint8_t seq, bool enabled, int16_t left, int16_t right, uint8_t* out) {
+    const uint16_t l = static_cast<uint16_t>(left);
+    const uint16_t r = static_cast<uint16_t>(right);
+    out[0] = kSync;
+    out[1] = kMsgVelocityCmd;
+    out[2] = static_cast<uint8_t>(kVelocityCmdPayloadLen);
+    out[3] = seq;
+    out[4] = enabled ? kCmdFlagEnabled : 0;
+    out[5] = static_cast<uint8_t>(l & 0xFF);
+    out[6] = static_cast<uint8_t>(l >> 8);
+    out[7] = static_cast<uint8_t>(r & 0xFF);
+    out[8] = static_cast<uint8_t>(r >> 8);
+    const uint16_t crc = crc16CcittFalse(out + 1, 2 + kVelocityCmdPayloadLen);   // type + len + payload
+    out[9]  = static_cast<uint8_t>(crc & 0xFF);
+    out[10] = static_cast<uint8_t>(crc >> 8);
+    return kVelocityCmdFrameLen;
 }
 
 struct ParserStats {

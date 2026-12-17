@@ -16,6 +16,8 @@ def generate_launch_description():
         DeclareLaunchArgument('serial_port', default_value='/dev/stm32'),
         DeclareLaunchArgument('baudrate', default_value='115200'),
         DeclareLaunchArgument('frame_id', default_value='imu_link'),
+        # false = geometry_msgs/Twist (Nav2, teleop_twist_keyboard); true = TwistStamped (TurtleBot3 teleop)
+        DeclareLaunchArgument('cmd_vel_stamped', default_value='false'),
         Node(
             package='my_rover_nodes',
             executable='imu_bridge',
@@ -25,6 +27,7 @@ def generate_launch_description():
                 'serial_port': LaunchConfiguration('serial_port'),
                 'baudrate': ParameterValue(LaunchConfiguration('baudrate'), value_type=int),
                 'frame_id': LaunchConfiguration('frame_id'),
+                'cmd_vel_stamped': ParameterValue(LaunchConfiguration('cmd_vel_stamped'), value_type=bool),
                 'use_sim_time': False,
             }],
         ),

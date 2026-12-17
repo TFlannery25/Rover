@@ -24,6 +24,7 @@
 
 #include "rclcpp/rclcpp.hpp"
 #include "geometry_msgs/msg/twist.hpp"
+#include "geometry_msgs/msg/twist_stamped.hpp"
 #include "sensor_msgs/msg/imu.hpp"
 #include "sensor_msgs/msg/joint_state.hpp"
 
@@ -56,6 +57,9 @@ public:
         // recalibrate wheel_diameter_m / track_width_m, change both nodes.
         send_commands_ = declare_parameter<bool>("send_commands", true);
         cmd_vel_topic_ = declare_parameter<std::string>("cmd_vel_topic", "cmd_vel");
+        // /cmd_vel message type. Nav2 publishes Twist; the TurtleBot3 keyboard teleop publishes
+        // TwistStamped. A type mismatch connects nothing and prints no error, so pick the one you use.
+        cmd_vel_stamped_ = declare_parameter<bool>("cmd_vel_stamped", false);
         wheel_cmd_topic_ = declare_parameter<std::string>("wheel_cmd_topic", "wheel_cmd");
         const double wheel_diameter_m = declare_parameter<double>("wheel_diameter_m", 0.06604);
         const int    counts_per_rev   = declare_parameter<int>("counts_per_rev", 20);
@@ -71,8 +75,14 @@ public:
         pub_ = create_publisher<sensor_msgs::msg::Imu>(topic_, 10);
         wheels_pub_ = create_publisher<sensor_msgs::msg::JointState>(wheels_topic_, 10);
         wheel_cmd_pub_ = create_publisher<sensor_msgs::msg::JointState>(wheel_cmd_topic_, 10);
-        cmd_sub_ = create_subscription<geometry_msgs::msg::Twist>(
-            cmd_vel_topic_, 10, [this](geometry_msgs::msg::Twist::ConstSharedPtr m) { onCmdVel(*m); });
+        if (cmd_vel_stamped_) {
+            cmd_stamped_sub_ = create_subscription<geometry_msgs::msg::TwistStamped>(
+                cmd_vel_topic_, 10,
+                [this](geometry_msgs::msg::TwistStamped::ConstSharedPtr m) { onCmdVel(m->twist); });
+        } else {
+            cmd_sub_ = create_subscription<geometry_msgs::msg::Twist>(
+                cmd_vel_topic_, 10, [this](geometry_msgs::msg::Twist::ConstSharedPtr m) { onCmdVel(*m); });
+        }
         poll_timer_  = create_wall_timer(std::chrono::milliseconds(poll_ms_), [this] { poll(); });
         cmd_timer_   = create_wall_timer(
             std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::duration<double>(1.0 / cmd_send_hz)),
@@ -81,9 +91,10 @@ public:
 
         RCLCPP_INFO(get_logger(), "Publishing /%s (frame %s) and /%s from %s @ %d baud",
                     topic_.c_str(), frame_id_.c_str(), wheels_topic_.c_str(), port_path_.c_str(), baud_);
-        RCLCPP_INFO(get_logger(), "Commands: %s /%s -> STM32 at %.0f Hz, %.1f mm/count, track %.4f m, "
+        RCLCPP_INFO(get_logger(), "Commands: %s /%s (%s) -> STM32 at %.0f Hz, %.1f mm/count, track %.4f m, "
                     "max %.0f counts/s, brake if /%s silent > %.2f s",
                     send_commands_ ? "ENABLED," : "DISABLED (send_commands=false),", cmd_vel_topic_.c_str(),
+                    cmd_vel_stamped_ ? "TwistStamped" : "Twist",
                     cmd_send_hz, meters_per_count_ * 1000.0, track_width_m_, max_wheel_cps_,
                     cmd_vel_topic_.c_str(), cmd_timeout_s_);
         tryOpen();
@@ -310,6 +321,7 @@ private:
     // command path
     bool send_commands_ = true;
     std::string cmd_vel_topic_, wheel_cmd_topic_;
+    bool cmd_vel_stamped_ = false;
     double track_width_m_ = 0.1778, meters_per_count_ = 0.0, cmd_timeout_s_ = 0.5, max_wheel_cps_ = 100.0;
 
     // layers
@@ -323,6 +335,7 @@ private:
     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr wheels_pub_;
     rclcpp::Publisher<sensor_msgs::msg::JointState>::SharedPtr wheel_cmd_pub_;
     rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr cmd_sub_;
+    rclcpp::Subscription<geometry_msgs::msg::TwistStamped>::SharedPtr cmd_stamped_sub_;
     rclcpp::TimerBase::SharedPtr poll_timer_, stats_timer_, cmd_timer_;
 
     // state

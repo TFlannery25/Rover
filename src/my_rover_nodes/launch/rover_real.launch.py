@@ -2,13 +2,14 @@
 
 What it starts:
   always        imu_bridge + wheel_odometry (rover_base), the RPLIDAR, static transforms, ekf_node
-  mode:=autonomous  Nav2 (with its bundled slam_toolbox) and explore_lite
+  mode:=autonomous  Nav2 (with its bundled slam_toolbox). explore_lite too, but only with explore:=true
   mode:=manual      nothing else - drive with teleop_twist_keyboard in its own terminal
 
 Run system_mode_manager and safety_monitor in their own terminals, as in the sim.
 
   ros2 launch my_rover_nodes rover_real.launch.py mode:=manual
-  ros2 launch my_rover_nodes rover_real.launch.py mode:=autonomous
+  ros2 launch my_rover_nodes rover_real.launch.py mode:=autonomous                 # Nav2 + SLAM, you give the goals
+  ros2 launch my_rover_nodes rover_real.launch.py mode:=autonomous explore:=true   # also start exploring by itself
 
 /cmd_vel message type: this Nav2 config has enable_stamped_cmd_vel: true, so in autonomous mode
 the bridge listens for TwistStamped; in manual mode it listens for Twist (teleop_twist_keyboard).
@@ -63,6 +64,9 @@ def generate_launch_description():
     ekf_owns_tf = PythonExpression(["'", heading, "' == 'ekf'"])      # 'True' / 'False'
     wheels_own_tf = PythonExpression(["'", heading, "' != 'ekf'"])
     is_autonomous = IfCondition(PythonExpression(["'", mode, "' == 'autonomous'"]))
+    # explore_lite drives the rover by itself the moment it has a frontier, so it is opt-in
+    is_explore = IfCondition(PythonExpression(
+        ["'", mode, "' == 'autonomous' and '", LaunchConfiguration('explore'), "' == 'true'"]))
 
     # 'auto' -> TwistStamped for autonomous (Nav2), Twist for manual (teleop_twist_keyboard)
     cmd_vel_stamped = PythonExpression([
@@ -79,6 +83,9 @@ def generate_launch_description():
                               description="'autonomous' or 'manual'. Chosen at launch, not switchable at runtime."),
         DeclareLaunchArgument('cmd_vel_stamped', default_value='auto',
                               description="'auto', 'true' or 'false': /cmd_vel type the bridge listens for."),
+        DeclareLaunchArgument('explore', default_value='false',
+                              description="'true' also starts explore_lite (autonomous mode only). Default false: "
+                                          "Nav2 + SLAM only, the rover moves only when you send a goal or teleop."),
         DeclareLaunchArgument('heading', default_value='ekf',
                               description="'ekf' (IMU heading, EKF publishes odom->base_footprint) or "
                                           "'wheels' (wheel_odometry publishes it)."),
@@ -124,6 +131,6 @@ def generate_launch_description():
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(explore_launch),
                 launch_arguments={'use_sim_time': 'false'}.items(),   # explore.launch.py defaults to true
-                condition=is_autonomous),
+                condition=is_explore),
         ]),
     ])

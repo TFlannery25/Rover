@@ -135,6 +135,7 @@ amcl:
 
 bt_navigator:
   ros__parameters:
+    odom_topic: "odometry/filtered"
     global_frame: map
     robot_base_frame: base_link
     transform_tolerance: 0.5
@@ -186,6 +187,7 @@ docking_server:
 
 controller_server:
   ros__parameters:
+    odom_topic: "odometry/filtered"
     controller_frequency: 10.0
     min_x_velocity_threshold: 0.001
     min_y_velocity_threshold: 0.001

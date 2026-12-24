@@ -18,6 +18,9 @@ def generate_launch_description():
         DeclareLaunchArgument('frame_id', default_value='imu_link'),
         # false = geometry_msgs/Twist (Nav2, teleop_twist_keyboard); true = TwistStamped (TurtleBot3 teleop)
         DeclareLaunchArgument('cmd_vel_stamped', default_value='false'),
+        # true = wheel_odometry broadcasts odom->base_footprint (stand-alone use, calibration).
+        # false = something else (the EKF) owns that transform; /odom is still published either way.
+        DeclareLaunchArgument('odom_publish_tf', default_value='true'),
         Node(
             package='my_rover_nodes',
             executable='imu_bridge',
@@ -36,6 +39,9 @@ def generate_launch_description():
             executable='wheel_odometry',
             name='wheel_odometry',
             output='screen',
-            parameters=[geometry, {'use_sim_time': False}],
+            parameters=[geometry, {
+                'publish_tf': ParameterValue(LaunchConfiguration('odom_publish_tf'), value_type=bool),
+                'use_sim_time': False,
+            }],
         ),
     ])

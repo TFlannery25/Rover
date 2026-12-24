@@ -13,6 +13,12 @@ Run system_mode_manager and safety_monitor in their own terminals, as in the sim
 /cmd_vel message type: this Nav2 config has enable_stamped_cmd_vel: true, so in autonomous mode
 the bridge listens for TwistStamped; in manual mode it listens for Twist (teleop_twist_keyboard).
 Override with  cmd_vel_stamped:=true|false  if `ros2 topic info /cmd_vel --verbose` shows otherwise.
+
+Who owns odom -> base_footprint (heading):
+  heading:=ekf     (default) the EKF does. Heading and yaw rate come from the IMU; the wheels contribute
+                   forward speed only. wheel_odometry still publishes /odom but not the transform.
+  heading:=wheels  the old setup: wheel_odometry owns the transform and the EKF only publishes
+                   /odometry/filtered. Use it to compare, or if the IMU yaw misbehaves.
 """
 import os
 
@@ -23,6 +29,7 @@ from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PythonExpression
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 
 # ---- Where things sit on the rover (meters, ROS convention: x forward, y left, z up) ----
 # base_footprint = centre of the 11.75 in x 8 in plan view, on the ground. base_link is identical
@@ -47,11 +54,14 @@ def static_tf(parent, child, xyz=(0.0, 0.0, 0.0), yaw=0.0):
 
 def generate_launch_description():
     pkg = get_package_share_directory('my_rover_nodes')
-    ekf_params = os.path.join(pkg, 'config', 'ekf_params.yaml')
+    ekf_params = os.path.join(pkg, 'config', 'ekf_params_real.yaml')
     nav2_params = os.path.join(pkg, 'config', 'nav2_params_real.yaml')
 
     mode = LaunchConfiguration('mode')
     stamped_arg = LaunchConfiguration('cmd_vel_stamped')
+    heading = LaunchConfiguration('heading')
+    ekf_owns_tf = PythonExpression(["'", heading, "' == 'ekf'"])      # 'True' / 'False'
+    wheels_own_tf = PythonExpression(["'", heading, "' != 'ekf'"])
     is_autonomous = IfCondition(PythonExpression(["'", mode, "' == 'autonomous'"]))
 
     # 'auto' -> TwistStamped for autonomous (Nav2), Twist for manual (teleop_twist_keyboard)
@@ -69,6 +79,9 @@ def generate_launch_description():
                               description="'autonomous' or 'manual'. Chosen at launch, not switchable at runtime."),
         DeclareLaunchArgument('cmd_vel_stamped', default_value='auto',
                               description="'auto', 'true' or 'false': /cmd_vel type the bridge listens for."),
+        DeclareLaunchArgument('heading', default_value='ekf',
+                              description="'ekf' (IMU heading, EKF publishes odom->base_footprint) or "
+                                          "'wheels' (wheel_odometry publishes it)."),
         DeclareLaunchArgument('map', default_value=os.path.expanduser(
                                   '~/rover_ws/src/my_rover_nodes/maps/my_rover_world_map.yaml'),
                               description='Ignored while slam:=True, but bringup_launch.py wants it.'),
@@ -76,7 +89,8 @@ def generate_launch_description():
         # --- hardware: STM32 bridge + wheel odometry, and the LiDAR ---
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(rover_base),
-            launch_arguments={'cmd_vel_stamped': cmd_vel_stamped}.items()),
+            launch_arguments={'cmd_vel_stamped': cmd_vel_stamped,
+                              'odom_publish_tf': wheels_own_tf}.items()),
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(rover_lidar),
             launch_arguments={'serial_port': '/dev/rplidar', 'frame_id': 'lidar_link'}.items()),
@@ -86,10 +100,12 @@ def generate_launch_description():
         static_tf('base_link', 'lidar_link', LIDAR_XYZ),
         static_tf('base_link', 'imu_link', IMU_XYZ),
 
-        # --- sensor fusion. publish_tf is false in ekf_params.yaml: wheel_odometry owns odom->base_footprint ---
+        # --- sensor fusion. Exactly one node may publish odom->base_footprint: the EKF (heading:=ekf) or wheel_odometry ---
         TimerAction(period=2.0, actions=[
             Node(package='robot_localization', executable='ekf_node', name='ekf_filter_node',
-                 output='screen', parameters=[ekf_params, {'use_sim_time': False}]),
+                 output='screen',
+                 parameters=[ekf_params, {'publish_tf': ParameterValue(ekf_owns_tf, value_type=bool),
+                                          'use_sim_time': False}]),
         ]),
 
         # --- autonomous only. Delays are first guesses for hardware, not tuned. ---

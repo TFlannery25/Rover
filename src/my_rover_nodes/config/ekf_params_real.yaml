@@ -1,0 +1,46 @@
+# ekf_params_real.yaml - EKF for the real rover (the sim keeps using ekf_params.yaml).
+#
+# Who tells the filter what:
+#   IMU    absolute yaw + yaw rate   -> owns heading. Yaw is magnetometer-corrected (about +-9 deg
+#                                       error that depends on heading); the gyro rate keeps it smooth.
+#   wheels forward speed (vx) only   -> position is integrated along the IMU heading.
+#
+# Wheel POSE (x, y, yaw) is not fused: wheel_odometry integrates it with its own wheel-based heading,
+# which is weak on a skid-steer rover (it scrubs, so the heading is off in arcs). Wheel yaw RATE is left
+# out as well; to add it as a weak second opinion, set the 12th entry of odom0_config to true
+# (wheel_odometry publishes it with variance 0.1, so the gyro still dominates).
+#
+# Process noise is left at robot_localization's defaults. Nothing here has been tuned on the rover yet.
+ekf_filter_node:
+  ros__parameters:
+
+    frequency: 30.0
+    two_d_mode: true
+    publish_tf: true          # rover_real.launch.py overrides this: false when heading:=wheels
+
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+
+    # order: x y z | roll pitch yaw | vx vy vz | vroll vpitch vyaw | ax ay az
+    odom0: /odom
+    odom0_config: [false, false, false,
+                   false, false, false,
+                   true,  false, false,
+                   false, false, false,
+                   false, false, false]
+    odom0_differential: false
+    odom0_relative: false
+    odom0_queue_size: 10
+
+    imu0: /imu
+    imu0_config: [false, false, false,
+                  false, false, true,
+                  false, false, false,
+                  false, false, true,
+                  false, false, false]
+    imu0_differential: false
+    imu0_relative: false
+    imu0_queue_size: 20
+    imu0_remove_gravitational_acceleration: true

@@ -10,5 +10,5 @@
   ros__parameters:
     wheel_diameter_m: 0.06604   # 2.6 in measured. Calibrate: new = old * (true distance / odom x)
     counts_per_rev: 20          # slots per wheel revolution (confirmed)
-    track_width_m: 0.1778       # 7 in measured. EFFECTIVE value: expect larger after the spin
+    track_width_m: 0.48         # 7 in measured. EFFECTIVE value: larger after the spin
                                 # test (skid-steer slip). new = old * (odom turn / true turn)
